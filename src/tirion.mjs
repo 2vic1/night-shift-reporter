@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process';
 export const DEFAULT_TIMEOUT_MS = 180_000;
 
 export function tirionArgs(prompt) {
-  // Ask mode keeps the headless run read-only: Tirion answers with a draft, it does not edit files.
-  return ['--prompt', prompt, '--format', 'text', '--mode', 'ask'];
+  // Ask mode plus denied tools keeps the headless run read-only and single-turn: Tirion answers
+  // with a draft patch, it does not explore or edit the workspace.
+  return ['--prompt', prompt, '--format', 'text', '--mode', 'ask', '--deny-tool', '*'];
 }
 
 export function runTirion({
@@ -48,10 +49,11 @@ export function runTirion({
 // and keeps the SonarQube gate in the loop: the draft is only a suggestion until the gate passes.
 export function fixPrompt(issue) {
   return [
+    'You have no tools in this run and must not call any tool. Reply in plain text only.',
     `You are the fix-drafter on a night shift. Issue #${issue.number}: ${issue.title}`,
     issue.body ? `Details: ${issue.body}` : '',
-    'Write the smallest patch that fixes the issue and keeps the SonarQube quality gate green.',
-    'Reply with a unified diff and a two-line summary of what you changed.',
+    'Write the smallest unified diff that fixes the issue and keeps code quality and security checks green.',
+    'Reply with the diff and a two-line summary of what you changed. Keep it short.',
   ].filter(Boolean).join('\n');
 }
 
