@@ -97,7 +97,10 @@ export async function runShift(options, deps = {}) {
 
   for (;;) {
     const saved = readSavedCheckpoint(dir);
-    const interrupted = Boolean(saved && saved.checkpoint.phase !== 'finished');
+    // Resume only a checkpoint that stopped mid-flight. A checkpoint whose run failed is not
+    // resumable: the next cycle starts fresh (the ledger still stops any duplicate work).
+    const resumable = saved && saved.checkpoint.phase !== 'finished' && saved.checkpoint.phase !== 'failed';
+    const interrupted = Boolean(resumable);
     if (!interrupted && !once && clock() >= Date.parse(state.deadlineAt)) break;
     const ledger = new Ledger(join(dir, 'runs', 'ledger.json'));
     const ctx = buildContext({ dir, ledger, tirionBin: options.tirionBin, env });

@@ -226,3 +226,25 @@ test('agent: a failed cycle in a timed shift is logged and the shift carries on'
   assert.equal(calls, 2);
   assert.match(readFileSync(join(dir, 'runs', 'night-shift.log'), 'utf8'), /cycle failed .*rate limited/);
 });
+
+test('agent: a checkpoint left by a failed run is not resumed; the next cycle starts fresh', async () => {
+  const dir = tmp();
+  writeJsonAtomic(join(dir, 'runs', 'checkpoint.json'), {
+    workflowRunId: 'wf_1',
+    checkpoint: { phase: 'failed', superstep: 2, nextNodeIds: [], completedNodeIds: ['input'], state: { input: { cycleId: 1 } } },
+  });
+  let started = 0;
+  let resumed = 0;
+  const deps = {
+    clock: () => Date.parse('2026-12-19T01:00:00.000Z'),
+    sleep: async () => {},
+    logger: createLogger(null, { echo: false }),
+    env: {},
+    runCycle: async () => { started += 1; return { status: 'succeeded', output: '# report' }; },
+    resumeCycle: async () => { resumed += 1; return { status: 'succeeded', output: '# resumed' }; },
+  };
+  const state = await runShift({ dir, once: true, hours: 6, cycleMinutes: 30, tirionBin: null }, deps);
+  assert.equal(started, 1);
+  assert.equal(resumed, 0);
+  assert.equal(state.cyclesDone, 1);
+});
