@@ -1,0 +1,44 @@
+[
+  {
+    "number": 12,
+    "title": "Crash when the config file is empty",
+    "body": "Running the reporter with an empty config crashes with TypeError: Cannot read properties of undefined.",
+    "labels": ["bug", "crash"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/12"
+  },
+  {
+    "number": 15,
+    "title": "Security: token printed in the debug log",
+    "body": "The debug log prints the GitHub token when a request fails. It should be redacted.",
+    "labels": ["security"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/15"
+  },
+  {
+    "number": 18,
+    "title": "Regression: report is written twice on retry",
+    "body": "When the report step is retried the morning report is appended twice.",
+    "labels": ["bug", "regression"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/18"
+  },
+  {
+    "number": 21,
+    "title": "README typo in the setup section",
+    "body": "The docs say npm run start but the script is called run.",
+    "labels": ["documentation"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/21"
+  },
+  {
+    "number": 24,
+    "title": "Question: how do I configure a second repository?",
+    "body": "Can the night shift watch more than one repo?",
+    "labels": ["question"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/24"
+  },
+  {
+    "number": 27,
+    "title": "Add a dry-run flag to the CLI",
+    "body": "It would be nice to see what the shift would do without drafting anything.",
+    "labels": ["enhancement"],
+    "html_url": "https://github.com/2vic1/night-shift-reporter/issues/27"
+  }
+]

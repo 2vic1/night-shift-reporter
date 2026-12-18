@@ -1,47 +1,143 @@
-// Night Shift Reporter — overnight developer agent loop.
-// Nodes: collect -> triage -> report. Adapters are injected so Tirion/Omega keys
-// stay out of source. Runs once when invoked; use cron for the overnight schedule.
-import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
+#!/usr/bin/env node
+// Night Shift Reporter — an Omega agent crew that works while you sleep.
+//
+//   node agent.mjs                  run the night shift for --hours (default 6)
+//   node agent.mjs --once           run (or resume) a single cycle
+//   node agent.mjs --hours 6 --cycle-minutes 30
+//
+// Every cycle is one checkpointed Omega workflow. If the process is killed mid-cycle, the next
+// start resumes from runs/checkpoint.json instead of starting the cycle over.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { createLogger } from './src/log.mjs';
+import { Ledger, readJson, writeJsonAtomic } from './src/store.mjs';
+import { createModel } from './src/agents.mjs';
+import { readSavedCheckpoint, resumeCycle, runCycle } from './src/runner.mjs';
 
-const collectorsDir = new URL('./collectors/', import.meta.url);
+const ROOT = dirname(fileURLToPath(import.meta.url));
 
-async function loadCollectors() {
-  const out = [];
-  try {
-    for (const f of await readdir(collectorsDir)) {
-      if (!f.endsWith('.mjs')) continue;
-      const mod = await import(new URL(f, collectorsDir));
-      if (typeof mod.collect === 'function') out.push({ name: f, fn: mod.collect });
-    }
-  } catch {}
-  return out;
+export function parseOptions(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      once: { type: 'boolean', default: false },
+      hours: { type: 'string', default: '6' },
+      'cycle-minutes': { type: 'string', default: '30' },
+      dir: { type: 'string', default: ROOT },
+      'tirion-bin': { type: 'string' },
+    },
+    allowPositionals: false,
+  });
+  return {
+    once: values.once,
+    hours: Number(values.hours),
+    cycleMinutes: Number(values['cycle-minutes']),
+    dir: values.dir,
+    tirionBin: values['tirion-bin'],
+  };
 }
 
-async function collect() {
-  const collectors = await loadCollectors();
-  const items = [];
-  for (const c of collectors) {
-    try { items.push(...(await c.fn()).map(i => ({ ...i, source: c.name }))); }
-    catch (e) { items.push({ source: c.name, title: 'collector failed', detail: String(e), severity: 'warn' }); }
+export function buildContext({ dir, ledger, tirionBin, env = process.env }) {
+  return {
+    dir,
+    ledger,
+    effectsFile: join(dir, 'runs', 'effects.jsonl'),
+    repo: env.GITHUB_REPO,
+    githubToken: env.GITHUB_TOKEN,
+    projectKey: env.SONAR_PROJECT_KEY || '2vic1_night-shift-reporter',
+    sonarToken: env.SONAR_TOKEN,
+    tirionBin: tirionBin ?? env.TIRION_BIN ?? null,
+    hangAt: env.NIGHT_SHIFT_HANG_AT,
+  };
+}
+
+export function initialState(dir, { hours, now }) {
+  const file = join(dir, 'runs', 'state.json');
+  const existing = readJson(file, null);
+  if (existing) return existing;
+  return {
+    startedAt: new Date(now).toISOString(),
+    deadlineAt: new Date(now + hours * 3_600_000).toISOString(),
+    cycleIndex: 0,
+    cyclesDone: 0,
+  };
+}
+
+function finishCycle({ dir, state, stateFile, cycleId, result, logger, clock }) {
+  if (result.status !== 'succeeded') {
+    logger.error('cycle failed', { cycleId, status: result.status, error: result.error ?? null });
+    throw new Error(`cycle ${cycleId} ended with status ${result.status}`);
   }
-  return items;
+  const reportFile = join('reports', `report-cycle-${cycleId}.md`);
+  mkdirSync(join(dir, 'reports'), { recursive: true });
+  writeFileSync(join(dir, reportFile), String(result.output ?? ''), 'utf8');
+  state.cycleIndex = cycleId;
+  state.cyclesDone += 1;
+  state.lastCycleAt = new Date(clock()).toISOString();
+  writeJsonAtomic(stateFile, state);
+  logger.info('cycle finished', { cycleId, reportFile, cyclesDone: state.cyclesDone });
+  return reportFile;
 }
 
-function triage(items) {
-  const rank = { critical: 0, high: 1, medium: 2, low: 3, warn: 4 };
-  return [...items].sort((a, b) => (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9));
+export async function runShift(options, deps = {}) {
+  const { dir, once, hours, cycleMinutes } = options;
+  const clock = deps.clock ?? (() => Date.now());
+  const sleep = deps.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+  const env = deps.env ?? process.env;
+  const startCycle = deps.runCycle ?? runCycle;
+  const continueCycle = deps.resumeCycle ?? resumeCycle;
+  mkdirSync(join(dir, 'runs'), { recursive: true });
+  const logger = deps.logger ?? createLogger(join(dir, 'runs', 'night-shift.log'));
+  const stateFile = join(dir, 'runs', 'state.json');
+  const state = initialState(dir, { hours, now: clock() });
+  writeJsonAtomic(stateFile, state);
+  logger.info('night shift starting', { once, hours, cycleMinutes, cyclesDone: state.cyclesDone });
+
+  for (;;) {
+    const saved = readSavedCheckpoint(dir);
+    const interrupted = Boolean(saved && saved.checkpoint.phase !== 'finished');
+    if (!interrupted && !once && clock() >= Date.parse(state.deadlineAt)) break;
+    const ledger = new Ledger(join(dir, 'runs', 'ledger.json'));
+    const ctx = buildContext({ dir, ledger, tirionBin: options.tirionBin, env });
+    const model = createModel();
+
+    let cycleId;
+    let result;
+    if (interrupted) {
+      cycleId = Number(saved.checkpoint.state.input.cycleId);
+      logger.info('resuming from checkpoint', {
+        cycleId,
+        superstep: saved.checkpoint.superstep,
+        next: saved.checkpoint.nextNodeIds,
+      });
+      result = await continueCycle({ dir, model, ctx });
+    } else {
+      cycleId = state.cycleIndex + 1;
+      const input = { cycleId, startedAt: new Date(clock()).toISOString() };
+      logger.info('starting cycle', { cycleId });
+      result = await startCycle({ dir, model, ctx, input });
+    }
+    finishCycle({ dir, state, stateFile, cycleId, result, logger, clock });
+
+    if (once) break;
+    const nowMs = clock();
+    const deadlineMs = Date.parse(state.deadlineAt);
+    if (nowMs >= deadlineMs) break;
+    const waitMs = Math.min(cycleMinutes * 60_000, deadlineMs - nowMs);
+    logger.info('sleeping until next cycle', { waitMs });
+    await sleep(waitMs);
+    if (clock() >= deadlineMs) break;
+  }
+
+  logger.info('night shift finished', { cyclesDone: state.cyclesDone, cycleIndex: state.cycleIndex });
+  return state;
 }
 
-function render(items) {
-  const now = new Date().toISOString();
-  const lines = [`# Morning report — ${now}`, '', `${items.length} signal(s) collected overnight.`, ''];
-  for (const i of triage(items)) lines.push(`- **[${i.severity}]** ${i.title} — ${i.detail} _(via ${i.source})_`);
-  if (!items.length) lines.push('No signals. Everything slept well.');
-  return lines.join('\n');
-}
+const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-const items = await collect();
-const report = render(items);
-await mkdir('reports', { recursive: true });
-await writeFile(`reports/report-${Date.now()}.md`, report);
-console.log(report);
+if (isMain) {
+  const options = parseOptions(process.argv.slice(2));
+  await runShift(options);
+}

@@ -1,3 +1,5 @@
 node_modules/
-reports/
+coverage/
 .env
+runs/*.tmp
+*.tmp
