@@ -90,7 +90,7 @@ test('sonar: url, summary and fetch', async () => {
 });
 
 test('tirion: args, prompt, offline draft and process wrapper', async () => {
-  assert.deepEqual(tirionArgs('do it'), ['--prompt', 'do it', '--format', 'text']);
+  assert.deepEqual(tirionArgs('do it'), ['--prompt', 'do it', '--format', 'text', '--mode', 'ask']);
   assert.match(fixPrompt({ number: 7, title: 'Broken build', body: 'details', severity: 'high' }), /Issue #7: Broken build\nDetails: details/);
   assert.doesNotMatch(fixPrompt({ number: 7, title: 'Broken build' }), /Details:/);
   assert.match(offlineDraft({ number: 7, title: 'Broken build', severity: 'high' }), /Draft for issue #7/);

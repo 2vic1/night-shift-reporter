@@ -103,23 +103,27 @@ export async function runShift(options, deps = {}) {
     const ctx = buildContext({ dir, ledger, tirionBin: options.tirionBin, env });
     const model = createModel();
 
-    let cycleId;
-    let result;
-    if (interrupted) {
-      cycleId = Number(saved.checkpoint.state.input.cycleId);
-      logger.info('resuming from checkpoint', {
-        cycleId,
-        superstep: saved.checkpoint.superstep,
-        next: saved.checkpoint.nextNodeIds,
-      });
-      result = await continueCycle({ dir, model, ctx });
-    } else {
-      cycleId = state.cycleIndex + 1;
-      const input = { cycleId, startedAt: new Date(clock()).toISOString() };
-      logger.info('starting cycle', { cycleId });
-      result = await startCycle({ dir, model, ctx, input });
+    const cycleId = interrupted ? Number(saved.checkpoint.state.input.cycleId) : state.cycleIndex + 1;
+    try {
+      let result;
+      if (interrupted) {
+        logger.info('resuming from checkpoint', {
+          cycleId,
+          superstep: saved.checkpoint.superstep,
+          next: saved.checkpoint.nextNodeIds,
+        });
+        result = await continueCycle({ dir, model, ctx });
+      } else {
+        const input = { cycleId, startedAt: new Date(clock()).toISOString() };
+        logger.info('starting cycle', { cycleId });
+        result = await startCycle({ dir, model, ctx, input });
+      }
+      finishCycle({ dir, state, stateFile, cycleId, result, logger, clock });
+    } catch (error) {
+      // A single bad cycle must not end the whole night: log it and try again next cycle.
+      logger.error('cycle failed', { cycleId, error: error.message });
+      if (once) throw error;
     }
-    finishCycle({ dir, state, stateFile, cycleId, result, logger, clock });
 
     if (once) break;
     const nowMs = clock();

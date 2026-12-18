@@ -204,3 +204,25 @@ test('agent: a cycle that ends in failure is logged and surfaced', async () => {
   assert.match(log, /cycle failed .*tool exploded/);
   assert.equal(readJson(join(dir, 'runs', 'state.json'), {}).cyclesDone, 0);
 });
+
+test('agent: a failed cycle in a timed shift is logged and the shift carries on', async () => {
+  const dir = tmp();
+  let now = Date.parse('2026-12-19T01:00:00.000Z');
+  let calls = 0;
+  const deps = {
+    clock: () => now,
+    sleep: async (ms) => { now += ms; },
+    logger: createLogger(join(dir, 'runs', 'night-shift.log'), { echo: false }),
+    env: {},
+    runCycle: async (args) => {
+      calls += 1;
+      if (calls === 1) return { status: 'failed', error: 'rate limited' };
+      return runCycle(args);
+    },
+  };
+  const state = await runShift({ dir, once: false, hours: 0.03, cycleMinutes: 1, tirionBin: null }, deps);
+  assert.equal(state.cyclesDone, 1);
+  assert.equal(state.cycleIndex, 1);
+  assert.equal(calls, 2);
+  assert.match(readFileSync(join(dir, 'runs', 'night-shift.log'), 'utf8'), /cycle failed .*rate limited/);
+});

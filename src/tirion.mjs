@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 export const DEFAULT_TIMEOUT_MS = 180_000;
 
 export function tirionArgs(prompt) {
-  return ['--prompt', prompt, '--format', 'text'];
+  // Ask mode keeps the headless run read-only: Tirion answers with a draft, it does not edit files.
+  return ['--prompt', prompt, '--format', 'text', '--mode', 'ask'];
 }
 
 export function runTirion({
