@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // Night Shift Reporter — an Omega agent crew that works while you sleep.
 //
-//   node agent.mjs                  run the night shift for --hours (default 6)
+//   node agent.mjs                  run the night shift for --hours (default 6) in the current directory
 //   node agent.mjs --once           run (or resume) a single cycle
 //   node agent.mjs --hours 6 --cycle-minutes 30
+//
+// runs/ and reports/ are always written inside the directory the command is started in.
 //
 // Every cycle is one checkpointed Omega workflow. If the process is killed mid-cycle, the next
 // start resumes from runs/checkpoint.json instead of starting the cycle over.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createLogger } from './src/log.mjs';
@@ -16,7 +18,6 @@ import { Ledger, readJson, writeJsonAtomic } from './src/store.mjs';
 import { createModel } from './src/agents.mjs';
 import { readSavedCheckpoint, resumeCycle, runCycle } from './src/runner.mjs';
 
-const ROOT = dirname(fileURLToPath(import.meta.url));
 
 export function parseOptions(argv) {
   const { values } = parseArgs({
@@ -25,7 +26,6 @@ export function parseOptions(argv) {
       once: { type: 'boolean', default: false },
       hours: { type: 'string', default: '6' },
       'cycle-minutes': { type: 'string', default: '30' },
-      dir: { type: 'string', default: ROOT },
       'tirion-bin': { type: 'string' },
     },
     allowPositionals: false,
@@ -34,7 +34,6 @@ export function parseOptions(argv) {
     once: values.once,
     hours: Number(values.hours),
     cycleMinutes: Number(values['cycle-minutes']),
-    dir: values.dir,
     tirionBin: values['tirion-bin'],
   };
 }
@@ -82,7 +81,8 @@ function finishCycle({ dir, state, stateFile, cycleId, result, logger, clock }) 
 }
 
 export async function runShift(options, deps = {}) {
-  const { dir, once, hours, cycleMinutes } = options;
+  const { once, hours, cycleMinutes } = options;
+  const dir = options.dir ?? process.cwd();
   const clock = deps.clock ?? (() => Date.now());
   const sleep = deps.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
   const env = deps.env ?? process.env;

@@ -56,7 +56,7 @@ node agent.mjs --once     # one cycle (also resumes an interrupted cycle)
 npm test                  # 17 tests with coverage → coverage/lcov.info
 ```
 
-Options: `--hours 6`, `--cycle-minutes 30`, `--dir <path>`, `--tirion-bin <path>`, `--once`.
+Options: `--hours 6`, `--cycle-minutes 30`, `--tirion-bin <path>`, `--once`. `runs/` and `reports/` are written in the directory you start the command from.
 
 Without any keys the shift still runs end to end: the agents use Omega's scripted responder, the
 issue queue comes from `fixtures/sample-issues.json`, and the fix drafter writes an offline skeleton.

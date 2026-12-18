@@ -118,9 +118,10 @@ test('agent: option parsing, context and initial state', () => {
   assert.equal(defaults.hours, 6);
   assert.equal(defaults.cycleMinutes, 30);
   assert.equal(defaults.tirionBin, undefined);
+  assert.equal('dir' in defaults, false);
 
-  const custom = parseOptions(['--once', '--hours', '0.5', '--cycle-minutes', '5', '--dir', 'X', '--tirion-bin', 'tirion.exe']);
-  assert.deepEqual(custom, { once: true, hours: 0.5, cycleMinutes: 5, dir: 'X', tirionBin: 'tirion.exe' });
+  const custom = parseOptions(['--once', '--hours', '0.5', '--cycle-minutes', '5', '--tirion-bin', 'tirion.exe']);
+  assert.deepEqual(custom, { once: true, hours: 0.5, cycleMinutes: 5, tirionBin: 'tirion.exe' });
 
   const ctx = buildContext({
     dir: 'D',

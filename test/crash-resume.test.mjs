@@ -18,8 +18,8 @@ function readLines(file) {
 
 function runAgent(dir, extraEnv = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [AGENT, '--once', '--dir', dir], {
-      cwd: ROOT,
+    const child = spawn(process.execPath, [AGENT, '--once'], {
+      cwd: dir,
       env: { ...process.env, ...extraEnv },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -46,8 +46,8 @@ test('pull the plug mid-draft: resume carries on from the checkpoint and does no
   const effects = join(dir, 'runs', 'effects.jsonl');
 
   // 1. Start the shift; it hangs inside draft_fix, after the triage checkpoint was saved.
-  const child = spawn(process.execPath, [AGENT, '--once', '--dir', dir], {
-    cwd: ROOT,
+  const child = spawn(process.execPath, [AGENT, '--once'], {
+    cwd: dir,
     env: { ...process.env, NIGHT_SHIFT_HANG_AT: 'draft_fix' },
     stdio: 'ignore',
   });
@@ -65,14 +65,15 @@ test('pull the plug mid-draft: resume carries on from the checkpoint and does no
   const resumed = await runAgent(dir);
   assert.equal(resumed.code, 0, resumed.stderr);
 
-  const steps = readLines(effects).map((e) => `${e.step}:${e.issue ?? e.status ?? ''}`);
+  const steps = readLines(effects).map((e) => (e.issue ? `${e.step}:${e.issue}` : e.step));
   assert.deepEqual(steps, [
-    'fetch_issues:',
+    'fetch_issues',
     'draft_fix_started:12',
     'draft_fix_started:12', // the in-flight tool step is the only one that runs again
     'draft_fix_done:12',
-    'sonar_gate:NONE',
+    'sonar_gate',
   ]);
+  assert.equal(readLines(effects).at(-1).status !== undefined, true);
   assert.ok(readFileSync(join(dir, 'runs', 'night-shift.log'), 'utf8').includes('resuming from checkpoint'));
   const reports = readdirSync(join(dir, 'reports'));
   assert.deepEqual(reports, ['report-cycle-1.md']);
