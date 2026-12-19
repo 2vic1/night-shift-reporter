@@ -1,0 +1,39 @@
+{
+  "issue-15": {
+    "cycleId": 1,
+    "at": "2026-12-18T22:31:05.446Z",
+    "engine": "tirion",
+    "file": "runs/patches/issue-15.md"
+  },
+  "issue-12": {
+    "cycleId": 2,
+    "at": "2026-12-18T23:07:18.816Z",
+    "engine": "tirion",
+    "file": "runs/patches/issue-12.md"
+  },
+  "issue-18": {
+    "cycleId": 3,
+    "at": "2026-12-18T23:43:14.693Z",
+    "engine": "tirion",
+    "file": "runs/patches/issue-18.md"
+  },
+  "issue-27": {
+    "cycleId": 4,
+    "at": "2026-12-19T00:18:22.680Z",
+    "engine": "tirion",
+    "file": "runs/patches/issue-27.md"
+  },
+  "issue-21": {
+    "cycleId": 5,
+    "at": "2026-12-19T00:52:10.979Z",
+    "engine": "tirion",
+    "file": "runs/patches/issue-21.md"
+  },
+  "issue-24": {
+    "cycleId": 6,
+    "at": "2026-12-19T01:24:05.920Z",
+    "engine": "fallback",
+    "file": "runs/patches/issue-24.md",
+    "tirionError": "exit code 1"
+  }
+}
