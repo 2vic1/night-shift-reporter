@@ -7,8 +7,17 @@ on from its last saved step instead of starting over.
 
 Built for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift) (Dec 17–23, 2026).
 
-- SonarQube Cloud project: https://sonarcloud.io/summary/overall?id=2vic1_night-shift-reporter
+- Demo video (2:41): https://github.com/2vic1/night-shift-reporter/releases/download/demo-video/night-shift-demo.mp4
+- SonarQube Cloud project: https://sonarcloud.io/summary/overall?id=2vic1_night-shift-reporter (quality gate: **OK** on `main`)
 - Run log: [`runs/night-shift.log`](runs/night-shift.log)
+
+## The 6-hour run (2026-12-18T22:28:54Z → 2026-12-19T04:28:54Z)
+
+`node agent.mjs --hours 6 --cycle-minutes 30` ran unattended for 6 hours: **11 cycles**, one every
+30 minutes, 6 issues triaged per cycle, **6 drafts** written (5 by Tirion, 1 offline fallback after a
+Tirion error, recorded in `runs/ledger.json`), and the SonarQube quality gate read as **OK** in every
+cycle. All artifacts are committed: `runs/night-shift.log`, `runs/state.json`, `runs/ledger.json`,
+`runs/effects.jsonl`, `runs/patches/`, and `reports/report-cycle-1..11.md`.
 
 ## The crew
 
@@ -53,7 +62,7 @@ npm install
 cp .env.example .env      # optional: live model, Tirion path, GitHub token
 node agent.mjs            # 6-hour shift, one cycle every 30 minutes
 node agent.mjs --once     # one cycle (also resumes an interrupted cycle)
-npm test                  # 17 tests with coverage → coverage/lcov.info
+npm test                  # 19 tests with coverage → coverage/lcov.info
 ```
 
 Options: `--hours 6`, `--cycle-minutes 30`, `--tirion-bin <path>`, `--once`. `runs/` and `reports/` are written in the directory you start the command from.
@@ -81,6 +90,14 @@ the same workflow runs on the real model and real Tirion.
 - `runs/effects.jsonl` — side-effect ledger used by the crash test.
 - `runs/patches/issue-<n>.md` — the Tirion draft for each issue.
 - `reports/report-cycle-<n>.md` — the morning report for each cycle.
+
+## Tools used
+
+- **Tirion** (Sonar, 0.5.0) — the coding agent that drafts the fix for each issue (`tirion --prompt ... --format text --mode ask --deny-tool "*"`). Configured against an OpenAI-compatible endpoint with `wire_api = "chat"`.
+- **Omega** (Future AGI, `@future-agi/omega-core` 1.5.0) — runs the agent crew as a checkpointed workflow.
+- **SonarQube Cloud** — automatic analysis of `main`; the quality gate is read by the `sonar_gate` step and shown in every report.
+- **Model provider** — SandBase OpenAI-compatible API, free `deepseek/deepseek-v4.1-flash:free` model (any OpenAI-compatible endpoint works, see `.env.example`).
+- **Other tools** — an AI coding assistant (WorkBuddy) was used alongside Tirion to scaffold and edit this repository; Node.js 22's built-in test runner (`node --test`) for the 19 tests.
 
 ## CI and SonarQube
 
